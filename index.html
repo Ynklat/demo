@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo</title>
+<meta name="description" content="夏夜花火大会 3D 动态场景与火柴人互动小游戏。">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#fbf9fe">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Demo">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Demo">
+<meta property="og:description" content="夏夜花火大会 3D 动态场景与火柴人互动小游戏。">
+<meta property="og:image" content="https://ynklat.github.io/demo/assets/share-cover.jpg">
+<meta property="og:image:width" content="554">
+<meta property="og:image:height" content="554">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Demo">
+<meta name="twitter:description" content="夏夜花火大会 3D 动态场景与火柴人互动小游戏。">
+<meta name="twitter:image" content="https://ynklat.github.io/demo/assets/share-cover.jpg">
+<link rel="apple-touch-icon" href="assets/share-cover.jpg">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/js/theme-init.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div class="share-cover-wrap" aria-hidden="true"><img src="assets/share-cover.jpg" width="300" height="300" alt=""></div>
+<div class="bg" aria-hidden="true"></div>
+<a class="skip-link" href="#main">跳到展示内容</a>
+
+<header class="top" id="site-top">
+  <div class="wrap top-inner">
+    <a class="brand" href="index.html" aria-label="Demo">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 3.2 14.1 9.9 20.8 12 14.1 14.1 12 20.8 9.9 14.1 3.2 12 9.9 9.9Z" fill="currentColor"/>
+        </svg>
+      </span>
+      <strong>Demo</strong>
+    </a>
+    <nav aria-label="页面操作">
+      <button type="button" class="theme-btn" id="theme-toggle" aria-label="切换深浅色模式" title="切换深浅色模式">
+        <svg class="theme-svg is-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="10" cy="10" r="3.4"/>
+          <path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M15.2 4.8l-1.3 1.3M6.1 13.9l-1.3 1.3"/>
+        </svg>
+        <svg class="theme-svg is-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.2 3.6a4.53 4.53 0 0 0 6.4 6.4 6.4 6.4 0 1 1-6.4-6.4Z"/>
+        </svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section class="hero">
+    <h1>光影与玩法，<br><span class="hl">随屏流动。</span></h1>
+    <p class="lead">点击任意卡片，进入全屏实时交互体验。</p>
+  </section>
+
+  <section class="gallery-section" aria-label="互动展示列表">
+    <div class="gallery-grid" id="gallery-grid"></div>
+    <p class="gallery-count" id="gallery-count"></p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-row">
+      <span>Demo</span>
+    </div>
+  </div>
+</footer>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="全屏动态壁纸" aria-hidden="true">
+  <canvas class="viewer-canvas" id="stage-canvas"></canvas>
+
+  <div class="viewer-hud" id="viewer-hud">
+    <div class="viewer-top">
+      <button type="button" class="hud-pill" id="viewer-close" aria-label="返回列表">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 3.5 5.5 8 10 12.5"/>
+        </svg>
+        <span>返回</span>
+      </button>
+
+      <div class="viewer-top-actions">
+        <button type="button" class="hud-circle hud-orbit" id="viewer-orbit" aria-label="开关镜头自动环绕" aria-pressed="true" title="关闭自动环绕" hidden>
+          <svg class="orbit-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16.2 10a6.2 6.2 0 1 1-1.6-4.1"/>
+            <path d="M16.4 4.2v2.9h-2.9"/>
+            <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none"/>
+          </svg>
+          <svg class="orbit-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.2" opacity=".48"/>
+            <path d="M8.2 7.4v5.2M11.8 7.4v5.2"/>
+          </svg>
+        </button>
+        <div class="hud-pan-wrap" id="viewer-pan-wrap" hidden>
+          <button type="button" class="hud-circle hud-pan" id="viewer-pan-btn" aria-label="调节左右视角" aria-expanded="false" title="调节左右视角">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.2 10h13.6"/>
+              <path d="M6.2 7.2 3.2 10l3 2.8"/>
+              <path d="M13.8 7.2 16.8 10l-3 2.8"/>
+              <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>
+          <div class="hud-pan-popover" id="viewer-pan-popover" role="region" aria-label="视角旋转控制" aria-hidden="true">
+            <span class="hud-pan-label">视角</span>
+            <input type="range" class="hud-pan-slider" id="viewer-pan-slider" min="-100" max="100" step="1" value="0" aria-label="左右旋转视角">
+            <span class="hud-pan-angle" id="viewer-pan-angle">0°</span>
+          </div>
+        </div>
+        <button type="button" class="hud-circle hud-daynight" id="viewer-daynight" aria-label="切换白天与夜晚" title="切换白天 / 夜晚" hidden>
+          <svg class="dn-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.4"/>
+            <path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M15.2 4.8l-1.3 1.3M6.1 13.9l-1.3 1.3"/>
+          </svg>
+          <svg class="dn-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.2 3.6a4.53 4.53 0 0 0 6.4 6.4 6.4 6.4 0 1 1-6.4-6.4Z"/>
+          </svg>
+        </button>
+        <button type="button" class="hud-circle" id="viewer-pure" aria-label="纯净模式（隐藏界面）" title="纯净模式">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z"/>
+            <circle cx="10" cy="10" r="2.2"/>
+          </svg>
+        </button>
+        <button type="button" class="hud-circle" id="viewer-fullscreen" aria-label="切换系统全屏" title="系统全屏">
+          <svg class="fs-enter" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 7.5V4.5a1 1 0 0 1 1-1h3M16.5 7.5V4.5a1 1 0 0 0-1-1h-3M3.5 12.5v3a1 1 0 0 0 1 1h3M16.5 12.5v3a1 1 0 0 1-1 1h-3"/>
+          </svg>
+          <svg class="fs-exit" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7.5 3.5v3a1 1 0 0 1-1 1h-3M12.5 3.5v3a1 1 0 0 0 1 1h3M7.5 16.5v-3a1 1 0 0 0-1-1h-3M12.5 16.5v-3a1 1 0 0 1-1 1h-3"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="viewer-bottom">
+      <div class="viewer-dock">
+        <button type="button" class="hud-nav-btn" id="viewer-prev" aria-label="上一张壁纸">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.8 3.8 5.6 8l4.2 4.2"/>
+          </svg>
+        </button>
+        <div class="viewer-meta">
+          <strong id="viewer-title"></strong>
+          <span id="viewer-subtitle"></span>
+        </div>
+        <button type="button" class="hud-nav-btn" id="viewer-next" aria-label="下一张壁纸">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.2 3.8 10.4 8l-4.2 4.2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="assets/js/vendor/three.min.js" defer></script>
+<script src="assets/js/hanabi-festival.js" defer></script>
+<script src="assets/js/wallpapers.js" defer></script>
+<script src="assets/js/app.js" defer></script>
+</body>
+</html>
