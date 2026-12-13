@@ -5420,7 +5420,8 @@
         targetYaw = clamp(norm, -1, 1) * MAX_YAW;
       },
       onTap: function (nx, ny) {
-        var tx = (nx - 0.5) * 52 + Math.sin(currentYaw) * 18;
+        var spreadX = 52 * clamp(camera.aspect, 0.52, 1.35);
+        var tx = (nx - 0.5) * spreadX + Math.sin(currentYaw) * 18;
         var ty = lerp(38, 16, clamp(ny, 0.06, 0.72));
         var tz = -32 - Math.random() * 14;
         if (Math.random() < 0.20) {
@@ -5453,8 +5454,10 @@
           renderer.setSize(rw, rh, false);
         }
         var aspect = rw / rh;
-        if (Math.abs(camera.aspect - aspect) > 0.001) {
+        var targetFov = aspect < 1 ? clamp(48 + (1 - aspect) * 34, 48, 68) : 48;
+        if (Math.abs(camera.aspect - aspect) > 0.001 || Math.abs(camera.fov - targetFov) > 0.05) {
           camera.aspect = aspect;
+          camera.fov = targetFov;
           camera.updateProjectionMatrix();
         }
         // 倒影贴图无损轻量化（0.38x，长边封顶 640px：经水面 6 层波纹与 3 次光锥拉丝后肉眼几乎无差异，省 ~55% 反射片元负载）

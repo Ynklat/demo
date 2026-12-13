@@ -76,12 +76,13 @@
   }
 
   function getStickmanHeight() {
+    if (window.innerWidth <= 720) return 46;
     var rot = document.querySelector(".hero-rotator");
     if (rot) {
       var h = rot.getBoundingClientRect().height;
-      if (h > 10) return Math.max(38, Math.round(h * 0.96));
+      if (h > 10) return Math.max(40, Math.min(54, Math.round(h * 0.96)));
     }
-    return window.innerWidth <= 720 ? 40 : 46;
+    return 46;
   }
 
   function prepareSvg(rawSvg, scopeId) {
@@ -466,7 +467,9 @@
       var fromLeft = Math.random() < 0.5;
       var dir = fromLeft ? 1 : -1;
       var startX = fromLeft ? -w - 10 : vw + 10;
-      var y = Math.round(vh * (0.24 + Math.random() * 0.38));
+      var minY = Math.max(88, Math.round(vh * 0.22));
+      var maxY = Math.max(minY + 40, Math.min(vh - 175, Math.round(vh * 0.60)));
+      var y = Math.round(minY + Math.random() * (maxY - minY));
 
       var wrap = document.createElement("div");
       wrap.className = "sm-runner" + (data.hasLegs ? " has-legs" : " no-legs");
@@ -481,10 +484,12 @@
       wrap.style.transform = "translate3d(" + startX + "px, " + y + "px, 0)";
       inner.style.transform = "scaleX(" + dir + ")";
 
+      var minDropX = Math.max(46, Math.round(vw * 0.16));
+      var maxDropX = Math.max(minDropX + 20, Math.min(vw - 46, Math.round(vw * 0.84)));
       var runner = {
         id: ++uid, el: wrap, inner: inner, origMarkup: data.markup, origHasLegs: data.hasLegs,
         x: startX, y: y, w: w, h: h, dir: dir,
-        dropX: Math.round(vw * (0.16 + Math.random() * 0.68)),
+        dropX: Math.round(minDropX + Math.random() * (maxDropX - minDropX)),
         speed: 42 + happiness * 135, fleeAccel: 220 + happiness * 460,
         anger: anger, happiness: happiness, moodName: entry.name,
         willThrowBomb: Math.random() < bombChance,

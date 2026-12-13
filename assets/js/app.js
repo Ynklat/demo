@@ -305,9 +305,13 @@
      沉浸式全屏视图（零闪烁展开 + 自适应全屏 + HUD 自动隐藏）
      ------------------------------------------------------------------------ */
   function resizeStage() {
-    var dpr = Math.min(window.devicePixelRatio || 1, 3);
-    var w = Math.max(1, Math.round(window.innerWidth * dpr));
-    var h = Math.max(1, Math.round(window.innerHeight * dpr));
+    var rect = stageCanvas.getBoundingClientRect();
+    var cssW = rect.width || window.innerWidth;
+    var cssH = rect.height || window.innerHeight;
+    var maxDpr = window.innerWidth <= 720 ? 2 : 3;
+    var dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    var w = Math.max(1, Math.round(cssW * dpr));
+    var h = Math.max(1, Math.round(cssH * dpr));
     if (stageCanvas.width !== w || stageCanvas.height !== h) {
       stageCanvas.width = w;
       stageCanvas.height = h;
@@ -529,6 +533,14 @@
     return clientY <= topLimit || clientY >= bottomStart;
   }
 
+  function updatePointerFromEvent(e) {
+    var rect = stageCanvas.getBoundingClientRect();
+    var w = rect.width || window.innerWidth || 1;
+    var h = rect.height || window.innerHeight || 1;
+    pointer.nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / w));
+    pointer.ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / h));
+  }
+
   stageCanvas.addEventListener("pointerdown", function (e) {
     if (panOpen) {
       closePanPopover(true);
@@ -538,8 +550,7 @@
     }
     dismissedPanOnCanvas = false;
     pointer.active = true;
-    pointer.nx = e.clientX / window.innerWidth;
-    pointer.ny = e.clientY / window.innerHeight;
+    updatePointerFromEvent(e);
     pointerDownPos = { x: e.clientX, y: e.clientY };
     hasDragged = false;
     pointerDownInHudZone = isHudZonePoint(e.clientY);
@@ -551,8 +562,7 @@
 
   stageCanvas.addEventListener("pointermove", function (e) {
     pointer.active = true;
-    pointer.nx = e.clientX / window.innerWidth;
-    pointer.ny = e.clientY / window.innerHeight;
+    updatePointerFromEvent(e);
     if (pointerDownPos) {
       var dx = e.clientX - pointerDownPos.x;
       var dy = e.clientY - pointerDownPos.y;
@@ -710,13 +720,18 @@
   });
 
   var resizeTimer = 0;
-  window.addEventListener("resize", function () {
+  function handleViewportResize() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
       resizePreviews();
       if (activeIndex !== -1) resizeStage();
     }, 80);
-  });
+  }
+  window.addEventListener("resize", handleViewportResize);
+  window.addEventListener("orientationchange", handleViewportResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", handleViewportResize);
+  }
 
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && activeIndex === -1) {
