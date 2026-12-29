@@ -63,6 +63,11 @@
         <span class="rotator-item">连点三次收进小口袋，长按蓄力发射</span>
         <span class="rotator-item">点爆炸弹 💣，或戳戳路过的火柴人</span>
       </div>
+      <div id="game-status" role="status" hidden></div>
+      <div id="game-controls" hidden>
+        <button type="button" class="game-action" id="game-collect">收集鱼板</button>
+        <button type="button" class="game-action" id="game-fire">发射</button>
+      </div>
       <p class="lead">50 种心情火柴人随机路过，不设目的地去触碰，意外才有无限可能…</p>
     </section>
   </main>
@@ -103,48 +108,13 @@
   <span class="naruto-msg" id="naruto-msg"></span>
 </div>
 
+<script src="assets/js/theme.js" defer></script>
 <script>
 (function () {
   "use strict";
-  var themeBtn = document.getElementById("theme-toggle");
-  function currentTheme() {
-    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  }
-  function applyTheme(next) {
-    var sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    var veil = document.createElement("div");
-    veil.className = "theme-veil";
-    veil.style.background = currentTheme() === "dark" ? "#14111f" : "#fbf9fe";
-    veil.style.opacity = "1";
-    document.body.appendChild(veil);
-    if (next === "dark") document.documentElement.setAttribute("data-theme", "dark");
-    else document.documentElement.removeAttribute("data-theme");
-    var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.content = next === "dark" ? "#14111f" : "#fbf9fe";
-    try {
-      if (next === sys) {
-        localStorage.removeItem("demo-theme");
-        localStorage.removeItem("demo-theme-sys");
-      } else {
-        localStorage.setItem("demo-theme", next);
-        localStorage.setItem("demo-theme-sys", sys);
-      }
-    } catch (e) {}
-    requestAnimationFrame(function () {
-      veil.style.transition = "opacity 380ms cubic-bezier(.22, 1, .36, 1)";
-      veil.style.opacity = "0";
-      setTimeout(function () { if (veil.parentNode) veil.parentNode.removeChild(veil); }, 420);
-    });
-  }
-  if (themeBtn) {
-    themeBtn.addEventListener("click", function () {
-      applyTheme(currentTheme() === "dark" ? "light" : "dark");
-    });
-  }
-
   /* 顶部三行提示句自动上滑轮播 */
   var items = document.querySelectorAll(".hero-rotator .rotator-item");
-  if (items.length > 1) {
+  if (items.length > 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     var cur = 0;
     setInterval(function () {
       var prev = items[cur];

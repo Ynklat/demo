@@ -3,7 +3,20 @@
   "use strict";
 
   if (document.body.getAttribute("data-page") !== "stickmen") return;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var status = document.getElementById("game-status");
+  var rotator = document.querySelector(".hero-rotator");
+  function offer(message, label, action) {
+    rotator.hidden = true;
+    status.hidden = false;
+    status.textContent = message + " ";
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "game-action";
+    button.textContent = label;
+    button.addEventListener("click", action, {once:true});
+    status.appendChild(button);
+  }
 
   var NS = window.Demo = window.Demo || {};
   var FX = NS.StickmenFX;
@@ -13,7 +26,10 @@
   var msgEl = document.getElementById("naruto-msg");
   var pocketEl = document.getElementById("naruto-pocket");
   var pocketCountEl = document.getElementById("pocket-count");
-  if (!stage || !FX) return;
+  if (!stage || !FX) {
+    offer("游戏资源加载失败", "重新加载", function () { location.reload(); });
+    return;
+  }
 
   var MANIFEST_URL = "assets/stickmen/manifest.json";
   var STICKMEN_DIR = "assets/stickmen/";
@@ -303,6 +319,7 @@
   function spawnProjectile(x, y, dir, anger, moodName, isBomb, customVel) {
     var el = document.createElement("button");
     el.type = "button";
+    el.tabIndex = -1;
     el.className = "naruto-item" + (isBomb ? " is-bomb" : "");
     el.textContent = isBomb ? "💣" : "🍥";
     el.setAttribute("aria-label", isBomb ? "点爆炸弹" : "点一下弹起鱼板");
@@ -371,6 +388,13 @@
       window.requestAnimationFrame(stepFly);
     }
 
+    item.collect = function () {
+      if (item.dead || item.isBomb) return;
+      item.dead = true;
+      el.remove();
+      collectIntoPocket(item.x, item.y, moodName);
+    };
+
     el.addEventListener("pointerdown", function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -393,9 +417,7 @@
       caught += 1;
 
       if (item.taps >= 3) {
-        item.dead = true;
-        el.remove();
-        collectIntoPocket(item.x, item.y, moodName);
+        item.collect();
         return;
       }
 
@@ -624,17 +646,38 @@
     window.requestAnimationFrame(tick);
   }
 
-  fetch(MANIFEST_URL)
-    .then(function (r) { return r.json(); })
-    .then(function (list) {
-      if (!Array.isArray(list) || !list.length) return;
+  document.getElementById("game-collect").addEventListener("click", function () {
+    var item = projectiles.find(function (p) { return !p.dead && !p.isBomb; });
+    if (item) item.collect();
+    else showHud("等下一颗鱼板出现再收集吧");
+  });
+  document.getElementById("game-fire").addEventListener("click", function () {
+    if (FX.charge.ejecting || FX.charge.active) return;
+    if (!pocketCount) return showHud("先收集一颗鱼板吧");
+    var rect = pocketEl.getBoundingClientRect();
+    eruptPocket(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  });
+
+  async function start() {
+    status.hidden = true;
+    try {
+      var response = await fetch(MANIFEST_URL);
+      if (!response.ok) throw Error("manifest");
+      var list = await response.json();
+      if (!Array.isArray(list) || !list.length) throw Error("manifest");
       manifest = list;
       for (var mi = 0; mi < list.length; mi++) {
         if (list[mi].file === "22-shocked.svg") loadStickmanSvg(list[mi]).then(function (d) { screamSvgData = d; });
         else if (list[mi].file === "08-terrified.svg") loadStickmanSvg(list[mi]).then(function (d) { diveSvgData = d; });
       }
+      rotator.hidden = false;
+      document.getElementById("game-controls").hidden = false;
       spawnTimer = 0.45;
       window.requestAnimationFrame(tick);
-    })
-    .catch(function () {});
+    } catch (error) {
+      offer("角色加载失败", "重试", start);
+    }
+  }
+  if (reduced) offer("已按系统偏好暂停动态效果", "开启动画并玩游戏", start);
+  else start();
 })();

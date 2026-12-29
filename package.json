@@ -1,0 +1,22 @@
+{
+  "name": "ynklat-demo",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs && node tests/gallery.cjs",
+    "format:check": "prettier --check package.json \"tsconfig*.json\" \".github/workflows/*.yml\" \"tests/*.mjs\" assets/js/gallery-loop.js assets/js/wallpapers.js assets/js/hanabi/math.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "syntax": "tsc -p tsconfig.syntax.json",
+    "check": "npm run format:check && npm run syntax && npm run typecheck && npm test",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@types/three": "0.149.0",
+    "playwright": "1.56.1",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  },
+  "type": "module"
+}

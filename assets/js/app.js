@@ -2,15 +2,15 @@
    Interactive Demo — 画廊渲染、深浅切换与零闪烁沉浸式全屏控制器
    ========================================================================== */
 
+import { createGalleryLoop } from "./gallery-loop.js";
+import { wallpapers, demoPages } from "./wallpapers.js";
+
 (function () {
   "use strict";
 
-  var wallpapers = window.WALLPAPERS || [];
-  var demoPages = window.DEMO_PAGES || [];
   var gridEl = document.getElementById("gallery-grid");
   var countEl = document.getElementById("gallery-count");
   var topEl = document.getElementById("site-top");
-  var themeBtn = document.getElementById("theme-toggle");
 
   var viewerEl = document.getElementById("viewer");
   var viewerTopEl = viewerEl.querySelector(".viewer-top");
@@ -41,8 +41,15 @@
   var previewItems = [];
   var activeIndex = -1;
   var activeInstance = null;
-  var stageRaf = 0;
-  var previewRaf = 0;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const loop = createGalleryLoop({
+    preview: renderPreviewFrame,
+    stage: renderStageFrame,
+    inViewer: () => activeIndex !== -1,
+    hasPreview: () => visibleSet.size > 0,
+    reduced: () => motion.matches,
+    hidden: () => document.hidden,
+  });
   var hudTimer = 0;
   var pointer = { active: false, nx: 0.5, ny: 0.5 };
   var stageStartTime = performance.now();
@@ -64,57 +71,6 @@
   syncScroll();
 
   /* ------------------------------------------------------------------------
-     深色 / 浅色模式切换（380ms GPU opacity 柔光过渡）
-     ------------------------------------------------------------------------ */
-  function currentTheme() {
-    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  }
-
-  function applyTheme(next) {
-    var sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    var veil = document.createElement("div");
-    veil.className = "theme-veil";
-    veil.style.background = currentTheme() === "dark" ? "#14111f" : "#fbf9fe";
-    veil.style.opacity = "1";
-    document.body.appendChild(veil);
-
-    if (next === "dark") {
-      document.documentElement.setAttribute("data-theme", "dark");
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
-
-    var metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.content = next === "dark" ? "#14111f" : "#fbf9fe";
-    }
-
-    try {
-      if (next === sys) {
-        localStorage.removeItem("demo-theme");
-        localStorage.removeItem("demo-theme-sys");
-      } else {
-        localStorage.setItem("demo-theme", next);
-        localStorage.setItem("demo-theme-sys", sys);
-      }
-    } catch (e) {}
-
-    requestAnimationFrame(function () {
-      veil.style.transition = "opacity 380ms cubic-bezier(.22, 1, .36, 1)";
-      veil.style.opacity = "0";
-      setTimeout(function () {
-        if (veil.parentNode) veil.parentNode.removeChild(veil);
-      }, 420);
-    });
-  }
-
-  if (themeBtn) {
-    themeBtn.addEventListener("click", function () {
-      applyTheme(currentTheme() === "dark" ? "light" : "dark");
-    });
-  }
-
-  /* ------------------------------------------------------------------------
      画廊方框预览渲染（仅动画化视口内可见卡片，打开全屏时自动暂停省电）
      ------------------------------------------------------------------------ */
   var visibleSet = new Set();
@@ -131,11 +87,7 @@
             visibleSet.delete(idx);
           }
         }
-        if (visibleSet.size > 0 && activeIndex === -1 && !document.hidden) {
-          startPreviewLoop();
-        } else if (visibleSet.size === 0) {
-          stopPreviewLoop();
-        }
+        loop.refresh();
       }, { rootMargin: "40px", threshold: 0.05 })
     : null;
 
@@ -246,7 +198,7 @@
       if (nextBtn) nextBtn.hidden = true;
     }
     resizePreviews();
-    startPreviewLoop();
+    loop.refresh();
   }
 
   function resizePreviews() {
@@ -269,11 +221,7 @@
   var PREVIEW_INTERVAL = 33;
 
   function renderPreviewFrame(now) {
-    if (activeIndex !== -1 || document.hidden || visibleSet.size === 0) {
-      previewRaf = 0;
-      return;
-    }
-    if (now - lastPreviewDraw >= PREVIEW_INTERVAL) {
+    if (motion.matches || now - lastPreviewDraw >= PREVIEW_INTERVAL) {
       lastPreviewDraw = now;
       var t = (now - stageStartTime) * 0.001;
       for (var i = 0; i < previewItems.length; i++) {
@@ -284,20 +232,6 @@
           item.instance.draw(item.ctx, item.w, item.h, t, null);
         }
       }
-    }
-    previewRaf = requestAnimationFrame(renderPreviewFrame);
-  }
-
-  function startPreviewLoop() {
-    if (!previewRaf && activeIndex === -1 && previewItems.length > 0) {
-      previewRaf = requestAnimationFrame(renderPreviewFrame);
-    }
-  }
-
-  function stopPreviewLoop() {
-    if (previewRaf) {
-      cancelAnimationFrame(previewRaf);
-      previewRaf = 0;
     }
   }
 
@@ -371,12 +305,22 @@
     }
   }
 
+  var returnFocus = null;
+  var inertSiblings = [];
+  var stageInstances = new Map();
+  function wallpaperId(value) {
+    try { return decodeURIComponent(value); } catch (_) { return ""; }
+  }
+  viewerEl.addEventListener("focusin", function () {
+    if (activeIndex !== -1) scheduleHudHide();
+  });
+
   function scheduleHudHide() {
     clearTimeout(hudTimer);
     viewerEl.classList.remove("hud-hidden");
     if (panOpen) return;
     hudTimer = setTimeout(function () {
-      if (activeIndex !== -1 && !panOpen) {
+      if (activeIndex !== -1 && !panOpen && !activeInstance.unavailable && !viewerEl.querySelector(":focus-visible")) {
         viewerEl.classList.add("hud-hidden");
       }
     }, 2800);
@@ -393,17 +337,18 @@
     var wp = wallpapers[index];
     if (!wp) return;
     activeIndex = index;
-    activeInstance = wp.create();
+    if (!stageInstances.has(wp.id)) stageInstances.set(wp.id, wp.create());
+    activeInstance = stageInstances.get(wp.id);
     closePanPopover(false);
     viewerEl.style.background = wp.baseColor;
     titleEl.textContent = wp.title;
-    subtitleEl.textContent = wp.subtitle;
+    subtitleEl.textContent = activeInstance.unavailable ? "当前设备无法显示 WebGL 画面" : wp.subtitle;
     if (dayNightBtn) {
-      dayNightBtn.hidden = !wp.supportsDayNight;
+      dayNightBtn.hidden = activeInstance.unavailable || !wp.supportsDayNight;
       syncDayNightBtn();
     }
-    if (orbitBtn) { orbitBtn.hidden = !wp.supportsCameraControl; }
-    if (panWrap) { panWrap.hidden = !wp.supportsCameraControl; }
+    if (orbitBtn) { orbitBtn.hidden = activeInstance.unavailable || !wp.supportsCameraControl; }
+    if (panWrap) { panWrap.hidden = activeInstance.unavailable || !wp.supportsCameraControl; }
     syncCameraUi();
 
     resizeStage();
@@ -416,10 +361,6 @@
   var STAGE_FRAME_INTERVAL = 1000 / 60;
 
   function renderStageFrame(now) {
-    if (activeIndex === -1) {
-      stageRaf = 0;
-      return;
-    }
     if (!document.hidden && activeInstance) {
       var elapsed = now - lastStageDraw;
       if (lastStageDraw === 0 || elapsed >= STAGE_FRAME_INTERVAL - 2.5) {
@@ -434,12 +375,11 @@
         syncCameraUi();
       }
     }
-    stageRaf = requestAnimationFrame(renderStageFrame);
   }
 
   function openViewer(index, sourceCard, skipHistory) {
     if (index < 0 || index >= wallpapers.length) return;
-    stopPreviewLoop();
+    loop.stop();
     pointer.active = false;
 
     if (sourceCard) {
@@ -453,22 +393,27 @@
 
     loadWallpaperIntoStage(index);
 
+    returnFocus = sourceCard || previewItems[index].card;
+    inertSiblings = Array.from(document.body.children).filter(function (el) {
+      return !el.contains(viewerEl) && !el.inert && !el.matches("script,style,link");
+    });
+    inertSiblings.forEach(function (el) { el.inert = true; });
     document.body.classList.add("viewer-open");
     viewerEl.setAttribute("aria-hidden", "false");
     requestAnimationFrame(function () {
+      if (activeIndex === -1) return;
       viewerEl.classList.add("is-open");
+      closeBtn.focus({preventScroll:true});
     });
 
     scheduleHudHide();
-    if (!stageRaf) {
-      stageRaf = requestAnimationFrame(renderStageFrame);
-    }
+    loop.refresh();
 
     if (!skipHistory) {
       var hash = "#w=" + encodeURIComponent(wallpapers[index].id);
       if (location.hash !== hash) {
         try {
-          history.pushState({ wallpaperId: wallpapers[index].id }, "", hash);
+          history.pushState({ fromGallery:true, wallpaperId: wallpapers[index].id }, "", hash);
         } catch (e) {}
       }
     }
@@ -481,6 +426,9 @@
     closePanPopover(false);
     viewerEl.classList.remove("is-open");
     viewerEl.classList.remove("hud-hidden");
+    inertSiblings.forEach(function (el) { el.inert = false; });
+    inertSiblings = [];
+    if (returnFocus && returnFocus.isConnected) returnFocus.focus({preventScroll:true});
     viewerEl.setAttribute("aria-hidden", "true");
     document.body.classList.remove("viewer-open");
 
@@ -490,20 +438,18 @@
 
     activeIndex = -1;
     activeInstance = null;
-    if (stageRaf) {
-      cancelAnimationFrame(stageRaf);
-      stageRaf = 0;
-    }
+    loop.stop();
 
     if (!fromPopState && location.hash.indexOf("#w=") === 0) {
       try {
-        history.back();
+        if (history.state && history.state.fromGallery) history.back();
+        else history.replaceState(null, "", location.pathname + location.search);
       } catch (e) {
         location.hash = "";
       }
     }
 
-    setTimeout(startPreviewLoop, 260);
+    setTimeout(function () { if (activeIndex === -1) loop.refresh(); }, 260);
   }
 
   function switchWallpaper(delta) {
@@ -512,7 +458,7 @@
     loadWallpaperIntoStage(next);
     scheduleHudHide();
     try {
-      history.replaceState({ wallpaperId: wallpapers[next].id }, "", "#w=" + encodeURIComponent(wallpapers[next].id));
+      history.replaceState({ fromGallery:!!(history.state && history.state.fromGallery), wallpaperId: wallpapers[next].id }, "", "#w=" + encodeURIComponent(wallpapers[next].id));
     } catch (e) {}
   }
 
@@ -668,6 +614,7 @@
   }
 
   pureBtn.addEventListener("click", function () {
+    pureBtn.blur();
     closePanPopover(false);
     clearTimeout(hudTimer);
     viewerEl.classList.add("hud-hidden");
@@ -693,10 +640,27 @@
   document.addEventListener("keydown", function (e) {
     if (activeIndex === -1) return;
     if (e.key === "Escape") {
-      if (panOpen) closePanPopover(true);
-      else closeViewer(false);
+      if (panOpen) {
+        closePanPopover(true);
+        panBtn.focus();
+      } else closeViewer(false);
+      return;
     }
-    else if (e.key === "ArrowLeft") switchWallpaper(-1);
+    if (e.key === "Tab") {
+      scheduleHudHide();
+      var controls = Array.from(viewerEl.querySelectorAll("button,input")).filter(function (el) {
+        return !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility === "visible" &&
+          (el !== panSlider || panOpen);
+      });
+      var end = controls.length - 1;
+      if (!controls.includes(e.target) || e.target === controls[e.shiftKey ? 0 : end]) {
+        e.preventDefault();
+        (controls[e.shiftKey ? end : 0] || closeBtn).focus();
+      }
+      return;
+    }
+    if (e.target.matches("input,textarea,select") || (e.key === " " && e.target.closest("button"))) return;
+    if (e.key === "ArrowLeft") switchWallpaper(-1);
     else if (e.key === "ArrowRight") switchWallpaper(1);
     else if (e.key === " ") {
       e.preventDefault();
@@ -708,7 +672,7 @@
   window.addEventListener("popstate", function () {
     var m = location.hash.match(/^#w=([^&]+)/);
     if (m) {
-      var id = decodeURIComponent(m[1]);
+      var id = wallpaperId(m[1]);
       var idx = wallpapers.findIndex(function (w) { return w.id === id; });
       if (idx !== -1) {
         if (activeIndex === -1) openViewer(idx, null, true);
@@ -725,6 +689,7 @@
     resizeTimer = setTimeout(function () {
       resizePreviews();
       if (activeIndex !== -1) resizeStage();
+      loop.refresh();
     }, 80);
   }
   window.addEventListener("resize", handleViewportResize);
@@ -733,11 +698,10 @@
     window.visualViewport.addEventListener("resize", handleViewportResize);
   }
 
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && activeIndex === -1) {
-      startPreviewLoop();
-    }
-  });
+  document.addEventListener("visibilitychange", loop.refresh);
+  window.addEventListener("pagehide", loop.suspend);
+  window.addEventListener("pageshow", loop.resume);
+  motion.addEventListener("change", loop.refresh);
 
   /* ------------------------------------------------------------------------
      初始化
@@ -746,7 +710,7 @@
 
   var initialMatch = location.hash.match(/^#w=([^&]+)/);
   if (initialMatch) {
-    var initId = decodeURIComponent(initialMatch[1]);
+    var initId = wallpaperId(initialMatch[1]);
     var initIdx = wallpapers.findIndex(function (w) { return w.id === initId; });
     if (initIdx !== -1) {
       openViewer(initIdx, null, true);
