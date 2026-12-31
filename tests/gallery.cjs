@@ -12,12 +12,12 @@ const game = fs.readFileSync(path.join(root,'js/stickmen-game.js'), 'utf8');
 async function boot(reduced) {
   const requests = [];
   let frames=0, click;
-  const window = {matchMedia: () => ({matches: reduced}), Demo:{StickmenFX:{}},
+  const window = {matchMedia: () => ({matches: reduced}), addEventListener(){}, Demo:{StickmenFX:{charge:{}}},
     requestAnimationFrame(){frames++}};
   const status={appendChild(button){click=button.click}};
-  const document = {body:{getAttribute: () => 'stickmen'}, querySelector:()=>({}),
+  const document = {addEventListener(){},body:{getAttribute: () => 'stickmen'}, querySelector:()=>({}),
     createElement:()=>({addEventListener(event,fn){this[event]=fn}}),
-    getElementById:id=>id==='game-status'?status:{addEventListener(){}}};
+    getElementById:id=>id==='game-status'?status:{addEventListener(){},classList:{toggle(){}}}};
   vm.runInNewContext(game, {document,window,fetch:async url=>{
     requests.push(url);
     return {ok:requests.length>1,json:async()=>[{file:'test.svg'}]};

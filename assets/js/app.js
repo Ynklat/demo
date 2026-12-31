@@ -58,7 +58,7 @@ import { wallpapers, demoPages } from "./wallpapers.js";
   var panOpen = false;
   var panHoldDragging = false;
   var panSliderActive = false;
-  var dismissedPanOnCanvas = false;
+  var stagePointerId = null;
   var pointerDownInHudZone = false;
 
   /* ------------------------------------------------------------------------
@@ -223,6 +223,7 @@ import { wallpapers, demoPages } from "./wallpapers.js";
   function renderPreviewFrame(now) {
     if (motion.matches || now - lastPreviewDraw >= PREVIEW_INTERVAL) {
       lastPreviewDraw = now;
+      var animated = false;
       var t = (now - stageStartTime) * 0.001;
       for (var i = 0; i < previewItems.length; i++) {
         if (!visibleSet.has(i)) continue;
@@ -230,8 +231,10 @@ import { wallpapers, demoPages } from "./wallpapers.js";
         if (!item.instance) item.instance = item.wp.create();
         if (item.w > 0 && item.h > 0) {
           item.instance.draw(item.ctx, item.w, item.h, t, null);
+          if (!item.instance.unavailable) animated = true;
         }
       }
+      return animated;
     }
   }
 
@@ -336,9 +339,13 @@ import { wallpapers, demoPages } from "./wallpapers.js";
   function loadWallpaperIntoStage(index) {
     var wp = wallpapers[index];
     if (!wp) return;
+    cancelStageGesture();
     activeIndex = index;
     if (!stageInstances.has(wp.id)) stageInstances.set(wp.id, wp.create());
     activeInstance = stageInstances.get(wp.id);
+    pureBtn.hidden = Boolean(activeInstance.unavailable);
+    if (activeInstance.unavailable) viewerEl.classList.remove("hud-hidden");
+    loop.refresh();
     closePanPopover(false);
     viewerEl.style.background = wp.baseColor;
     titleEl.textContent = wp.title;
@@ -362,6 +369,10 @@ import { wallpapers, demoPages } from "./wallpapers.js";
 
   function renderStageFrame(now) {
     if (!document.hidden && activeInstance) {
+      if (activeInstance.unavailable) {
+        activeInstance.draw(stageCtx, stageCanvas.width, stageCanvas.height, 0, pointer);
+        return false;
+      }
       var elapsed = now - lastStageDraw;
       if (lastStageDraw === 0 || elapsed >= STAGE_FRAME_INTERVAL - 2.5) {
         if (lastStageDraw === 0 || elapsed > STAGE_FRAME_INTERVAL * 2.5) {
@@ -422,6 +433,7 @@ import { wallpapers, demoPages } from "./wallpapers.js";
   function closeViewer(fromPopState) {
     if (activeIndex === -1) return;
 
+    cancelStageGesture();
     clearTimeout(hudTimer);
     closePanPopover(false);
     viewerEl.classList.remove("is-open");
@@ -487,14 +499,14 @@ import { wallpapers, demoPages } from "./wallpapers.js";
     pointer.ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / h));
   }
 
+  // Only the contact that started the gesture can drag, finish or cancel it.
   stageCanvas.addEventListener("pointerdown", function (e) {
+    if (e.button !== 0 || stagePointerId !== null || activeIndex === -1) return;
     if (panOpen) {
       closePanPopover(true);
-      dismissedPanOnCanvas = true;
-      pointerDownInHudZone = false;
       return;
     }
-    dismissedPanOnCanvas = false;
+    stagePointerId = e.pointerId;
     pointer.active = true;
     updatePointerFromEvent(e);
     pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -507,6 +519,7 @@ import { wallpapers, demoPages } from "./wallpapers.js";
   });
 
   stageCanvas.addEventListener("pointermove", function (e) {
+    if (stagePointerId !== null && e.pointerId !== stagePointerId) return;
     pointer.active = true;
     updatePointerFromEvent(e);
     if (pointerDownPos) {
@@ -516,14 +529,11 @@ import { wallpapers, demoPages } from "./wallpapers.js";
     }
   });
 
-  stageCanvas.addEventListener("pointerup", function () {
-    if (dismissedPanOnCanvas) {
-      dismissedPanOnCanvas = false;
-      pointerDownPos = null;
-      pointerDownInHudZone = false;
-      return;
-    }
-    if (!hasDragged) {
+  stageCanvas.addEventListener("pointerup", function (e) {
+    if (e.pointerId !== stagePointerId) return;
+    stagePointerId = null;
+    if (e.pointerType === "touch") pointer.active = false;
+    if (!hasDragged && !activeInstance?.unavailable) {
       var isHidden = viewerEl.classList.contains("hud-hidden");
       if (pointerDownInHudZone) {
         if (isHidden) {
@@ -541,8 +551,19 @@ import { wallpapers, demoPages } from "./wallpapers.js";
     pointerDownInHudZone = false;
   });
 
-  stageCanvas.addEventListener("pointerleave", function () {
+  function cancelStageGesture(e) {
+    if (e?.pointerId != null && stagePointerId !== null && e.pointerId !== stagePointerId) return;
+    stagePointerId = null;
     pointer.active = false;
+    pointerDownPos = null;
+    pointerDownInHudZone = false;
+  }
+  stageCanvas.addEventListener("pointerleave", cancelStageGesture);
+  stageCanvas.addEventListener("pointercancel", cancelStageGesture);
+  window.addEventListener("blur", cancelStageGesture);
+  window.addEventListener("pagehide", cancelStageGesture);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) cancelStageGesture();
   });
 
   closeBtn.addEventListener("click", function () { closeViewer(false); });
@@ -586,6 +607,8 @@ import { wallpapers, demoPages } from "./wallpapers.js";
       panSliderActive = true;
       clearTimeout(hudTimer);
     });
+    panSlider.addEventListener("pointercancel", function () { panSliderActive = false; });
+    panSlider.addEventListener("lostpointercapture", function () { panSliderActive = false; });
     panSlider.addEventListener("pointerup", function (e) {
       e.stopPropagation();
       panSliderActive = false;
@@ -614,6 +637,7 @@ import { wallpapers, demoPages } from "./wallpapers.js";
   }
 
   pureBtn.addEventListener("click", function () {
+    if (activeInstance?.unavailable) return;
     pureBtn.blur();
     closePanPopover(false);
     clearTimeout(hudTimer);
@@ -634,11 +658,13 @@ import { wallpapers, demoPages } from "./wallpapers.js";
     document.addEventListener("fullscreenchange", function () {
       viewerEl.classList.toggle("is-native-fs", Boolean(document.fullscreenElement));
       resizeStage();
+      loop.refresh();
     });
   }
 
   document.addEventListener("keydown", function (e) {
-    if (activeIndex === -1) return;
+    if (activeIndex === -1 || e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
+        e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === "Escape") {
       if (panOpen) {
         closePanPopover(true);
@@ -662,7 +688,7 @@ import { wallpapers, demoPages } from "./wallpapers.js";
     if (e.target.matches("input,textarea,select") || (e.key === " " && e.target.closest("button"))) return;
     if (e.key === "ArrowLeft") switchWallpaper(-1);
     else if (e.key === "ArrowRight") switchWallpaper(1);
-    else if (e.key === " ") {
+    else if (e.key === " " && !activeInstance?.unavailable) {
       e.preventDefault();
       if (viewerEl.classList.contains("hud-hidden")) scheduleHudHide();
       else viewerEl.classList.add("hud-hidden");

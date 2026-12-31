@@ -1,6 +1,6 @@
 // A page owns one frame request. Re-evaluate the destination when the frame fires.
 /**
- * @param {{preview: (time: number) => void, stage: (time: number) => void,
+ * @param {{preview: (time: number) => boolean | void, stage: (time: number) => boolean | void,
  *   inViewer: () => boolean, hasPreview: () => boolean, reduced: () => boolean,
  *   hidden: () => boolean}} view
  * @param {Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">} clock
@@ -30,10 +30,10 @@ export function createGalleryLoop(view, clock = window) {
   function tick(now) {
     pending = null;
     if (!runnable()) return;
-    if (view.inViewer()) view.stage(now);
-    else view.preview(now);
+    // A static fallback paints once. Events can still request a fresh frame.
+    const animate = view.inViewer() ? view.stage(now) : view.preview(now);
     // Reduced motion keeps thumbnails static. Opening a scene is explicit playback.
-    if (view.inViewer() || !view.reduced()) refresh();
+    if (animate !== false && (view.inViewer() || !view.reduced())) refresh();
   }
 
   function suspend() {

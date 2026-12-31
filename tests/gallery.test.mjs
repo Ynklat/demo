@@ -147,3 +147,43 @@ test("gallery loads the module entry after Three.js and can draw without WebGL",
   assert.equal(scene.isOrbiting(), false);
   assert.deepEqual([...fovs], [48 + (1 - 390 / 844) * 34, 48]);
 });
+
+test("static fallback stops requesting frames and a scene change resumes playback", () => {
+  let viewer = false,
+    animated = false,
+    pending = null;
+  const loop = createGalleryLoop(
+    {
+      inViewer: () => viewer,
+      hasPreview: () => true,
+      reduced: () => false,
+      hidden: () => false,
+      preview: () => false,
+      stage: () => animated,
+    },
+    {
+      requestAnimationFrame(fn) {
+        pending = fn;
+        return 1;
+      },
+      cancelAnimationFrame() {
+        pending = null;
+      },
+    },
+  );
+  function draw() {
+    loop.refresh();
+    const cb = pending;
+    pending = null;
+    cb(100);
+  }
+  draw();
+  assert.equal(pending, null);
+  viewer = true;
+  draw();
+  assert.equal(pending, null);
+  animated = true;
+  draw();
+  assert.equal(typeof pending, "function");
+  loop.stop();
+});

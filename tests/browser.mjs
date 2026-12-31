@@ -1,3 +1,5 @@
+import { checkPocket } from "./pocket-browser.mjs";
+import { checkGestures } from "./gallery-browser.mjs";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -39,6 +41,10 @@ try {
     await page.goto(origin + "/#w=hanabi-festival");
     await page.getByText("当前设备无法显示 WebGL 画面").waitFor();
     assert.equal(await page.isVisible("#viewer-orbit"), false);
+    const canvas = page.locator("#stage-canvas");
+    await canvas.dispatchEvent("pointerdown", { clientX: 160, clientY: 300 });
+    await canvas.dispatchEvent("pointerup", { clientX: 160, clientY: 300 });
+    assert.equal(await page.locator("#viewer.hud-hidden").count(), 0);
     await page.keyboard.press("Escape");
     await page.waitForURL(origin + "/");
     await page.locator("button.wp-card").click();
@@ -48,6 +54,8 @@ try {
   }
   await page.goto(origin + "/stickmen.html");
   await page.locator("#game-status").filter({ hasText: "暂停" }).waitFor();
+  await checkPocket(context, origin);
+  await checkGestures(context, origin);
   assert.deepEqual(errors, []);
   console.log(
     "PASS demo browser: WebGL fallback, focus return and reduced motion",
