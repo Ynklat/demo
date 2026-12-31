@@ -2,3 +2,11 @@
 ._*
 Thumbs.db
 assets/share-cover.PNG
+
+node_modules/
+
+# Local configuration
+.dev.vars*
+.env*
+!.env.example
+!.dev.vars.example

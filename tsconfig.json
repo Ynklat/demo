@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "noEmit": true,
+    "checkJs": true,
+    "skipLibCheck": true,
+    "types": ["three"],
+    "allowUmdGlobalAccess": true
+  },
+  "include": [
+    "assets/js/hanabi-festival.js",
+    "assets/js/hanabi/*.js",
+    "assets/js/gallery-loop.js"
+  ]
+}

@@ -3,7 +3,20 @@
   "use strict";
 
   if (document.body.getAttribute("data-page") !== "stickmen") return;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var status = document.getElementById("game-status");
+  var rotator = document.querySelector(".hero-rotator");
+  function offer(message, label, action) {
+    rotator.hidden = true;
+    status.hidden = false;
+    status.textContent = message + " ";
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "game-action";
+    button.textContent = label;
+    button.addEventListener("click", action, {once:true});
+    status.appendChild(button);
+  }
 
   var NS = window.Demo = window.Demo || {};
   var FX = NS.StickmenFX;
@@ -13,7 +26,10 @@
   var msgEl = document.getElementById("naruto-msg");
   var pocketEl = document.getElementById("naruto-pocket");
   var pocketCountEl = document.getElementById("pocket-count");
-  if (!stage || !FX) return;
+  if (!stage || !FX) {
+    offer("游戏资源加载失败", "重新加载", function () { location.reload(); });
+    return;
+  }
 
   var MANIFEST_URL = "assets/stickmen/manifest.json";
   var STICKMEN_DIR = "assets/stickmen/";
@@ -27,19 +43,23 @@
   var projectiles = [];
   var caught = 0;
   var pocketCount = 0;
+  var running = false;
   var uid = 0;
   var lastTs = 0;
   var spawnTimer = 0;
   var hudHideTimer = null;
 
   try {
-    var savedPocket = parseInt(sessionStorage.getItem(POCKET_KEY) || "0", 10);
-    if (savedPocket > 0) pocketCount = savedPocket;
+    var savedPocket = Number(sessionStorage.getItem(POCKET_KEY) || "0");
+    if (Number.isSafeInteger(savedPocket) && savedPocket > 0) pocketCount = savedPocket;
   } catch (e) {}
-  if (pocketEl && pocketCountEl && pocketCount > 0) {
+  function syncPocket() {
+    if (!pocketEl || !pocketCountEl) return;
+    pocketEl.disabled = !running || pocketCount <= 0;
     pocketCountEl.textContent = "× " + pocketCount;
-    pocketEl.classList.add("is-visible");
+    pocketEl.classList.toggle("is-visible", running && (pocketCount > 0 || FX.charge.ejecting));
   }
+  syncPocket();
 
   var FORTUNES_ZH = [
     "今天的风很温柔，你也是。",
@@ -235,14 +255,14 @@
     function fireOne() {
       if (pocketCount <= 0) {
         FX.charge.ejecting = false;
-        if (pocketEl) pocketEl.classList.remove("is-visible");
+        syncPocket();
         showHud("嗖嗖嗖——口袋里的 " + fired + " 颗鱼板全部射出去啦~");
         return;
       }
 
       pocketCount -= 1;
       fired += 1;
-      if (pocketCountEl) pocketCountEl.textContent = "× " + pocketCount;
+      syncPocket();
       try { sessionStorage.setItem(POCKET_KEY, String(pocketCount)); } catch (e) {}
 
       if (pocketEl) {
@@ -271,7 +291,7 @@
       } else {
         window.setTimeout(function () {
           FX.charge.ejecting = false;
-          if (pocketEl && pocketCount <= 0) pocketEl.classList.remove("is-visible");
+          syncPocket();
           showHud("嗖嗖嗖——口袋里的 " + fired + " 颗鱼板全部射出去啦~");
         }, 180);
       }
@@ -281,14 +301,23 @@
 
   if (pocketEl) {
     pocketEl.addEventListener("pointerdown", function (e) {
-      if (pocketCount <= 0 || FX.charge.ejecting) return;
+      if (!running || pocketCount <= 0 || FX.charge.active || FX.charge.ejecting) return;
       if (e.button && e.button !== 0) return;
       e.preventDefault();
       FX.startCharge(pocketEl, e);
     }, { passive: false });
-    pocketEl.addEventListener("pointerup", function () { FX.cancelCharge(pocketEl, true); });
-    pocketEl.addEventListener("pointercancel", function () { FX.cancelCharge(pocketEl, true); });
-    pocketEl.addEventListener("lostpointercapture", function () { FX.cancelCharge(pocketEl, true); });
+    function endCharge(event) {
+      if (FX.charge.pointerId === event.pointerId) FX.cancelCharge(pocketEl, true);
+    }
+    function abandonCharge() { FX.cancelCharge(pocketEl, false); }
+    pocketEl.addEventListener("pointerup", endCharge);
+    pocketEl.addEventListener("pointercancel", endCharge);
+    pocketEl.addEventListener("lostpointercapture", endCharge);
+    window.addEventListener("blur", abandonCharge);
+    window.addEventListener("pagehide", abandonCharge);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) abandonCharge();
+    });
     pocketEl.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     pocketEl.addEventListener("click", function () {
       if (FX.charge.suppressClick) { FX.charge.suppressClick = false; return; }
@@ -303,6 +332,7 @@
   function spawnProjectile(x, y, dir, anger, moodName, isBomb, customVel) {
     var el = document.createElement("button");
     el.type = "button";
+    el.tabIndex = -1;
     el.className = "naruto-item" + (isBomb ? " is-bomb" : "");
     el.textContent = isBomb ? "💣" : "🍥";
     el.setAttribute("aria-label", isBomb ? "点爆炸弹" : "点一下弹起鱼板");
@@ -350,7 +380,8 @@
         } else {
           flyer.remove();
           pocketCount += 1;
-          pocketCountEl.textContent = "× " + pocketCount;
+          // The final ejection may have hidden the pocket while this token flew.
+          syncPocket();
           try { sessionStorage.setItem(POCKET_KEY, String(pocketCount)); } catch (e) {}
 
           pocketEl.classList.remove("is-gulp");
@@ -370,6 +401,13 @@
       }
       window.requestAnimationFrame(stepFly);
     }
+
+    item.collect = function () {
+      if (item.dead || item.isBomb) return;
+      item.dead = true;
+      el.remove();
+      collectIntoPocket(item.x, item.y, moodName);
+    };
 
     el.addEventListener("pointerdown", function (e) {
       e.preventDefault();
@@ -393,9 +431,7 @@
       caught += 1;
 
       if (item.taps >= 3) {
-        item.dead = true;
-        el.remove();
-        collectIntoPocket(item.x, item.y, moodName);
+        item.collect();
         return;
       }
 
@@ -456,7 +492,7 @@
     if (!manifest.length || runners.length >= maxRunners) return;
     var entry = manifest[Math.floor(Math.random() * manifest.length)];
     loadStickmanSvg(entry).then(function (data) {
-      if (!data || document.hidden) return;
+      if (!data || document.hidden || runners.length >= maxRunners) return;
       var vw = window.innerWidth;
       var vh = window.innerHeight;
       var h = getStickmanHeight();
@@ -624,17 +660,40 @@
     window.requestAnimationFrame(tick);
   }
 
-  fetch(MANIFEST_URL)
-    .then(function (r) { return r.json(); })
-    .then(function (list) {
-      if (!Array.isArray(list) || !list.length) return;
+  document.getElementById("game-collect").addEventListener("click", function () {
+    var item = projectiles.find(function (p) { return !p.dead && !p.isBomb; });
+    if (item) item.collect();
+    else showHud("等下一颗鱼板出现再收集吧");
+  });
+  document.getElementById("game-fire").addEventListener("click", function () {
+    if (!running || FX.charge.ejecting || FX.charge.active) return;
+    if (!pocketCount) return showHud("先收集一颗鱼板吧");
+    var rect = pocketEl.getBoundingClientRect();
+    eruptPocket(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  });
+
+  async function start() {
+    status.hidden = true;
+    try {
+      var response = await fetch(MANIFEST_URL);
+      if (!response.ok) throw Error("manifest");
+      var list = await response.json();
+      if (!Array.isArray(list) || !list.length) throw Error("manifest");
       manifest = list;
       for (var mi = 0; mi < list.length; mi++) {
         if (list[mi].file === "22-shocked.svg") loadStickmanSvg(list[mi]).then(function (d) { screamSvgData = d; });
         else if (list[mi].file === "08-terrified.svg") loadStickmanSvg(list[mi]).then(function (d) { diveSvgData = d; });
       }
+      running = true;
+      syncPocket();
+      rotator.hidden = false;
+      document.getElementById("game-controls").hidden = false;
       spawnTimer = 0.45;
       window.requestAnimationFrame(tick);
-    })
-    .catch(function () {});
+    } catch (error) {
+      offer("角色加载失败", "重试", start);
+    }
+  }
+  if (reduced) offer("已按系统偏好暂停动态效果", "开启动画并玩游戏", start);
+  else start();
 })();

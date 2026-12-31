@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "checkJs": false,
+    "types": []
+  },
+  "include": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/vendor/**",
+    "**/.build/**",
+    ".wrangler",
+    "legacy"
+  ]
+}
