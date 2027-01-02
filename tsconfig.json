@@ -13,6 +13,7 @@
   "include": [
     "assets/js/hanabi-festival.js",
     "assets/js/hanabi/*.js",
-    "assets/js/gallery-loop.js"
+    "assets/js/gallery-loop.js",
+    "assets/js/wallpapers.js"
   ]
 }

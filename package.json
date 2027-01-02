@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.mjs && node tests/gallery.cjs",
-    "format:check": "prettier --check package.json \"tsconfig*.json\" \".github/workflows/*.yml\" \"tests/*.mjs\" assets/js/gallery-loop.js assets/js/wallpapers.js assets/js/hanabi/math.js",
+    "format:check": "prettier --check package.json \"tsconfig*.json\" \".github/workflows/*.yml\" \"tests/*.mjs\" assets/js/gallery-loop.js assets/js/wallpapers.js assets/js/hanabi/math.js tests/type-gaps.json",
     "typecheck": "tsc -p tsconfig.json",
     "syntax": "tsc -p tsconfig.syntax.json",
     "check": "npm run format:check && npm run syntax && npm run typecheck && npm test",
